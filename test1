@@ -1,0 +1,1057 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Shuffle, Download, Type, Palette, Maximize, Upload, Plus, Trash2, Copy, Video, Square, Camera, Sparkles, Maximize2, Crop, LayoutGrid, Wand2, Play, Pause, FileText, RefreshCw } from 'lucide-react';
+
+const SettingCard = ({ title, icon: Icon, children }) => (
+  <div className="bg-white border border-stone-200 rounded-xl overflow-hidden shadow-sm flex-shrink-0">
+    <div className="px-4 py-3 border-b border-stone-100 bg-stone-50/50 flex items-center gap-2">
+      <Icon size={14} className="text-stone-500" />
+      <h3 className="text-[10px] font-bold text-stone-700 uppercase tracking-widest">{title}</h3>
+    </div>
+    <div className="p-4 space-y-4">
+      {children}
+    </div>
+  </div>
+);
+
+const App = () => {
+  // ==========================================
+  // 1. ALL STATES (Strictly Grouped)
+  // ==========================================
+  const [appMode, setAppMode] = useState('grid'); // 'chaos', 'test', or 'grid'
+  
+  const [fontSize, setFontSize] = useState(15);
+  const [letterSpacing, setLetterSpacing] = useState(0);
+  const [padding, setPadding] = useState(5);
+  const [strokeWeight, setStrokeWeight] = useState(1);
+  const [strokeColor, setStrokeColor] = useState('#000000');
+  const [transparentBoxes, setTransparentBoxes] = useState(true);
+  const [customFont, setCustomFont] = useState('Courier');
+  const [textCase, setTextCase] = useState('sentence');
+  const [blendMode, setBlendMode] = useState('normal');
+  const [canvasColor, setCanvasColor] = useState('#ffdbee');
+  const [textColor, setTextColor] = useState('#000000');
+  const [boxColors, setBoxColors] = useState(['#f0f0f0', '#e5e7eb']);
+  const [canvasRatio, setCanvasRatio] = useState('2/3');
+
+  const [text, setText] = useState("Out of Order");
+  const [lineHeight, setLineHeight] = useState(24);
+  const [borderRadius, setBorderRadius] = useState(0);
+  const [randomIntensity, setRandomIntensity] = useState(0); 
+  const [rotationIntensity, setRotationIntensity] = useState(0);
+  const [showEcho, setShowEcho] = useState(false);
+  const [trailLength, setTrailLength] = useState(0.5);
+  const [sweepColor, setSweepColor] = useState('#2dd4bf');
+  const [sweepGlowColor, setSweepGlowColor] = useState('#2dd4bf');
+  const [sweepGlow, setSweepGlow] = useState(20);
+  const [strokeBlur, setStrokeBlur] = useState(0);
+  const [layoutLines, setLayoutLines] = useState([]);
+  
+  const [agitationLevel, setAgitationLevel] = useState(50);
+  const [testSpeed, setTestSpeed] = useState(85);
+
+  const [gridRows, setGridRows] = useState(15);
+  const [longWordCount, setLongWordCount] = useState(1);
+  const [gridData, setGridData] = useState([]);
+
+  const [toastMessage, setToastMessage] = useState(null);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isAutoGenerating, setIsAutoGenerating] = useState(false);
+
+  // ==========================================
+  // 2. ALL REFS
+  // ==========================================
+  const testPhaseRef = useRef(0); 
+  const cyclePhaseRef = useRef(0);
+  const fileInputRef = useRef(null);
+  const isRecordingRef = useRef(false);
+  const framesRef = useRef([]);
+  const randomizeRef = useRef();
+
+  // ==========================================
+  // 3. DERIVED CONSTANTS & HELPERS
+  // ==========================================
+  const testIntervalMs = Math.max(100, 1200 - (testSpeed * 10));
+  const testTransitionSec = (testIntervalMs / 1000).toFixed(2) + 's';
+  const animDuration = appMode === 'test' ? testTransitionSec : (appMode === 'grid' ? '0.8s' : '1.2s');
+  const animEasing = (isAutoGenerating && (appMode === 'test' || appMode === 'grid')) ? 'linear' : 'ease-in-out';
+  const baseTransition = `transform ${animDuration} ${animEasing}`;
+
+  const blendModes = [
+    'normal', 'multiply', 'screen', 'overlay', 'darken', 
+    'lighten', 'color-dodge', 'color-burn', 'hard-light', 
+    'soft-light', 'difference', 'exclusion', 'hue', 
+    'saturation', 'color', 'luminosity'
+  ];
+
+  const gridWordBanks = {
+    col1: ["THE", "OUT", "DRY", "WET", "HOT", "BAR", "JAM", "MIX", "VIP", "SUD", "DYE", "RUM", "GIN", "TAP", "ICE"],
+    col2: ["LAUNDER", "QUARTER", "MACHINE", "AGITATE", "GARMENT", "APPAREL", "ALCOHOL", "WEEKEND", "RHYTHMS", "TEXTILE", "SPINDLE", "CONTROL", "REFRESH", "TUMBLER"],
+    col3: ["SPIN", "WASH", "FOLD", "FOAM", "SOAP", "CLUB", "RAVE", "DROP", "BEAT", "BASS", "DARK", "NEON", "SINS", "VIBE", "LATE"],
+    col4: ["ORDER", "DIRTY", "CLEAN", "WATER", "NIGHT", "PARTY", "SWEAT", "MUSIC", "SOUND", "RINSE", "CYCLE", "TRACK", "NOISE", "DRINK", "LIGHT"]
+  };
+
+  const formatText = (textStr, index) => {
+    if (!textStr) return "";
+    if (textCase === 'uppercase') return textStr.toUpperCase();
+    if (textCase === 'lowercase') return textStr.toLowerCase();
+    if (textCase === 'sentence') {
+      if (index === 0) return textStr.charAt(0).toUpperCase() + textStr.slice(1).toLowerCase();
+      return textStr.toLowerCase();
+    }
+    return textStr;
+  };
+
+  // ==========================================
+  // 4. LAYOUT GENERATORS
+  // ==========================================
+  const generateChaosLayout = (keepWords = false) => {
+    const lines = text.split('\n');
+    const newLayoutLines = lines.map((lineText, lineIdx) => {
+      const words = lineText.split(/\s+/).filter(w => w.length > 0);
+      return {
+        id: `line-${lineIdx}`,
+        words: words.map((word, wordIdx) => {
+          const prevWord = (keepWords && layoutLines[lineIdx] && layoutLines[lineIdx].words[wordIdx]) 
+                           ? layoutLines[lineIdx].words[wordIdx] : null;
+
+          return {
+            id: `word-${lineIdx}-${wordIdx}`,
+            text: word,
+            offsetX: (Math.random() - 0.5) * randomIntensity * 2,
+            offsetY: (Math.random() - 0.5) * randomIntensity * 2,
+            rotate: (Math.random() - 0.5) * rotationIntensity * 2,
+            color: prevWord ? prevWord.color : boxColors[Math.floor(Math.random() * boxColors.length)]
+          };
+        })
+      };
+    });
+    setLayoutLines(newLayoutLines);
+  };
+
+  const generateTestLayout = (overrideRandom, overrideRotate, keepWords = false) => {
+    const activeRandom = overrideRandom !== undefined ? overrideRandom : randomIntensity;
+    const activeRotate = overrideRotate !== undefined ? overrideRotate : rotationIntensity;
+    const activeAgitation = agitationLevel;
+
+    testPhaseRef.current += 0.4 + (testSpeed / 100) * 0.6; 
+    const currentPhase = testPhaseRef.current;
+
+    const lines = text.split('\n');
+    const newLayoutLines = lines.map((lineText, lineIdx) => {
+      const words = lineText.split(/\s+/).filter(w => w.length > 0);
+      return {
+        id: `line-${lineIdx}`,
+        words: words.map((word, wordIdx) => {
+          const prevWord = (keepWords && layoutLines[lineIdx] && layoutLines[lineIdx].words[wordIdx]) 
+                           ? layoutLines[lineIdx].words[wordIdx] : null;
+
+          const seed = Math.sin(lineIdx * 45.123 + wordIdx * 12.456) * 10000;
+          const pseudoRandom = seed - Math.floor(seed);
+          
+          const maxRadius = activeRandom;
+          const baseRadius = maxRadius * (0.2 + 0.8 * pseudoRandom);
+          const angleOffset = pseudoRandom * Math.PI * 2;
+          
+          let drumAngle = 0;
+          if (activeAgitation < 30) {
+            drumAngle = Math.sin(currentPhase * 0.8) * (activeAgitation / 30) * 2 + angleOffset;
+          } else {
+            const spinSpeed = (activeAgitation - 30) / 70; 
+            drumAngle = currentPhase * (0.5 + spinSpeed * 1.5) + angleOffset;
+          }
+          
+          let currentRadius = baseRadius;
+          let tumbleRot = 0;
+          
+          const normalizedY = Math.sin(drumAngle); 
+          const isPinned = activeAgitation > 80; 
+          
+          if (!isPinned && normalizedY < 0) {
+              const fallFactor = Math.abs(normalizedY);
+              currentRadius = baseRadius * (1 - fallFactor * 0.7);
+              tumbleRot = fallFactor * activeRotate * 3 * (pseudoRandom > 0.5 ? 1 : -1);
+          } else {
+              tumbleRot = Math.sin(currentPhase * 2 + pseudoRandom * 5) * activeRotate * 0.2;
+          }
+
+          let x = Math.cos(drumAngle) * currentRadius;
+          let y = Math.sin(drumAngle) * currentRadius;
+
+          if (activeAgitation > 60) {
+            const agitationPhase = currentPhase * 3 + pseudoRandom * 10;
+            x += Math.cos(agitationPhase) * activeRandom * 0.05;
+            y += Math.sin(agitationPhase) * activeRandom * 0.05;
+          }
+
+          let rot = (drumAngle * 180 / Math.PI) + tumbleRot;
+
+          return {
+            id: `word-${lineIdx}-${wordIdx}`,
+            text: word,
+            offsetX: x || 0,
+            offsetY: y || 0,
+            rotate: rot || 0,
+            color: prevWord ? prevWord.color : boxColors[Math.floor(Math.random() * boxColors.length)]
+          };
+        })
+      };
+    });
+    setLayoutLines(newLayoutLines);
+  };
+
+  const generateGridLayout = (overrideRandom, overrideRotate, keepWords = false) => {
+    const activeRandom = overrideRandom !== undefined ? overrideRandom : randomIntensity;
+    const activeRotate = overrideRotate !== undefined ? overrideRotate : rotationIntensity;
+
+    const newGrid = [];
+    const totalCols = 3 + longWordCount;
+    
+    cyclePhaseRef.current += 1.5; 
+    const currentPhase = cyclePhaseRef.current;
+
+    const getCyclicOffset = (rowIdx, colIdx, axis) => {
+      if (activeRandom === 0) return 0;
+      const cellSeed = Math.sin(rowIdx * 12.9898 + colIdx * 78.233) * 43758.5453;
+      const jitter = (cellSeed % 1) * 3; 
+      const localPhase = currentPhase - (colIdx * 0.5) + (rowIdx * 0.3) + jitter;
+      const secondaryFreq = Math.sin(localPhase * 1.7) * 0.4;
+      
+      if (axis === 'x') return (Math.cos(localPhase) + secondaryFreq) * activeRandom;
+      if (axis === 'y') return (Math.sin(localPhase) + secondaryFreq) * activeRandom;
+      return 0;
+    };
+
+    const getWashingMachineRotation = (rowIdx, colIdx) => {
+      if (activeRotate === 0) return 0;
+      
+      const centerX = (totalCols - 1) / 2;
+      const centerY = (gridRows - 1) / 2;
+      const dx = colIdx - centerX;
+      const dy = rowIdx - centerY;
+      
+      let spinAngle = 0;
+      if (dx !== 0 || dy !== 0) {
+        spinAngle = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+        if (spinAngle > 180) spinAngle -= 360;
+        else if (spinAngle < -180) spinAngle += 360;
+      }
+      
+      const cellSeed = Math.sin(rowIdx * 12.9898 + colIdx * 78.233) * 43758.5453;
+      const jitter = (cellSeed % 1) * 3;
+      const localPhase = currentPhase - (colIdx * 0.5) + (rowIdx * 0.3) + jitter;
+      
+      const drumSpin = spinAngle * (activeRotate / 180); 
+      const agitation = Math.sin(localPhase * 1.3) * activeRotate; 
+      const randomTwist = (cellSeed % 1) * activeRotate * 0.5; 
+      
+      return drumSpin + agitation + randomTwist;
+    };
+
+    for (let i = 0; i < gridRows; i++) {
+      const row = [];
+      const prevRow = (keepWords && gridData[i]) ? gridData[i] : null;
+      
+      const getText = (wordBank, defaultIdx) => {
+         if (keepWords && prevRow && prevRow[defaultIdx]) return prevRow[defaultIdx].text;
+         return wordBank[Math.floor(Math.random() * wordBank.length)];
+      };
+
+      let colPointer = 0;
+      
+      row.push({
+        text: getText(gridWordBanks.col1, colPointer),
+        offsetX: getCyclicOffset(i, colPointer, 'x') || 0,
+        offsetY: getCyclicOffset(i, colPointer, 'y') || 0,
+        rotate: getWashingMachineRotation(i, colPointer) || 0
+      });
+      colPointer++;
+
+      for (let j = 0; j < longWordCount; j++) {
+        row.push({
+          text: getText(gridWordBanks.col2, colPointer),
+          offsetX: getCyclicOffset(i, colPointer, 'x') || 0,
+          offsetY: getCyclicOffset(i, colPointer, 'y') || 0,
+          rotate: getWashingMachineRotation(i, colPointer) || 0
+        });
+        colPointer++;
+      }
+
+      row.push({
+        text: getText(gridWordBanks.col3, colPointer),
+        offsetX: getCyclicOffset(i, colPointer, 'x') || 0,
+        offsetY: getCyclicOffset(i, colPointer, 'y') || 0,
+        rotate: getWashingMachineRotation(i, colPointer) || 0
+      });
+      colPointer++;
+
+      row.push({
+        text: getText(gridWordBanks.col4, colPointer),
+        offsetX: getCyclicOffset(i, colPointer, 'x') || 0,
+        offsetY: getCyclicOffset(i, colPointer, 'y') || 0,
+        rotate: getWashingMachineRotation(i, colPointer) || 0
+      });
+
+      newGrid.push(row);
+    }
+    setGridData(newGrid);
+  };
+
+  // ==========================================
+  // 5. EFFECTS & LIFECYCLE
+  // ==========================================
+  
+  // Only reset the spatial sliders when explicitly switching tabs
+  useEffect(() => {
+    if (appMode === 'grid') {
+      setRandomIntensity(0);
+      setRotationIntensity(0);
+    } else if (appMode === 'chaos' || appMode === 'test') {
+      if (randomIntensity === 0 && rotationIntensity === 0) {
+        setRandomIntensity(120);
+        setRotationIntensity(10);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appMode]);
+
+  // Continuously enforce Grid constraints without overriding the chaos sliders
+  useEffect(() => {
+    if (appMode === 'grid') {
+      if (fontSize > 24) setFontSize(24);
+      if (padding > 6) setPadding(6);
+      if (canvasRatio === '16/9') setCanvasRatio('2/3'); 
+    }
+  }, [appMode, fontSize, padding, canvasRatio]);
+
+  // Live-update Chaos & Test modes when text, colors, or sliders change
+  useEffect(() => {
+    if (appMode === 'chaos') generateChaosLayout(true);
+    else if (appMode === 'test') generateTestLayout(undefined, undefined, true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, boxColors.length, appMode, randomIntensity, rotationIntensity, agitationLevel]);
+
+  // Live-update Grid mode when rows, columns, or sliders change
+  useEffect(() => {
+    if (appMode === 'grid') generateGridLayout(undefined, undefined, true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gridRows, longWordCount, appMode, randomIntensity, rotationIntensity]);
+
+  const handleRandomize = () => {
+    if (appMode === 'chaos') generateChaosLayout(false);
+    if (appMode === 'test') generateTestLayout(undefined, undefined, false);
+    if (appMode === 'grid') generateGridLayout(undefined, undefined, false);
+  };
+
+  const handleAutoRandomize = () => {
+    if (appMode === 'chaos') generateChaosLayout(true);
+    if (appMode === 'test') generateTestLayout(undefined, undefined, true);
+    if (appMode === 'grid') generateGridLayout(undefined, undefined, true);
+  };
+
+  useEffect(() => {
+    randomizeRef.current = handleAutoRandomize;
+  });
+
+  useEffect(() => {
+    if (isAutoGenerating) {
+      const intervalTime = appMode === 'test' ? testIntervalMs : (appMode === 'grid' ? 800 : 1200); 
+      const interval = setInterval(() => {
+        if (randomizeRef.current) randomizeRef.current();
+      }, intervalTime); 
+      return () => clearInterval(interval);
+    }
+  }, [isAutoGenerating, appMode, testIntervalMs]);
+
+  const handleResetGrid = () => {
+    setRandomIntensity(0);
+    setRotationIntensity(0);
+    generateGridLayout(0, 0); 
+  };
+
+  useEffect(() => {
+    const loadScript = (id, src) => {
+      if (document.getElementById(id)) return;
+      const script = document.createElement('script');
+      script.id = id;
+      script.src = src;
+      script.async = true;
+      document.body.appendChild(script);
+    };
+    loadScript('html2canvas-lib', 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    loadScript('jspdf-lib', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    loadScript('jszip-lib', 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  }, []);
+
+  // ==========================================
+  // 6. EXPORTS & HANDLERS
+  // ==========================================
+  const captureFrame = async () => {
+    if (!isRecordingRef.current) return;
+    const element = document.getElementById('poster-canvas');
+    if (element && window.html2canvas) {
+      try {
+        const canvas = await window.html2canvas(element, { scale: 2.5, backgroundColor: canvasColor, useCORS: true, logging: false });
+        framesRef.current.push(canvas.toDataURL('image/png'));
+      } catch (e) { console.error("Frame capture error", e); }
+    }
+    if (isRecordingRef.current) setTimeout(captureFrame, 16);
+  };
+
+  const startRecordingSequence = () => {
+    if (!window.html2canvas || !window.JSZip) {
+      setToastMessage("Export libraries still loading. Please try again in a few seconds.");
+      setTimeout(() => setToastMessage(null), 3500);
+      return;
+    }
+    isRecordingRef.current = true;
+    setIsRecording(true);
+    framesRef.current = [];
+    setToastMessage("Recording PNG Sequence... Interact with controls!");
+    captureFrame();
+  };
+
+  const stopRecordingSequence = async () => {
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    if (framesRef.current.length === 0) {
+      setToastMessage("No frames captured.");
+      setTimeout(() => setToastMessage(null), 3000);
+      return;
+    }
+    setToastMessage(`Zipping ${framesRef.current.length} crispy frames...`);
+    try {
+      const zip = new window.JSZip();
+      framesRef.current.forEach((dataUrl, index) => {
+        zip.file(`frame_${String(index).padStart(4, '0')}.png`, dataUrl.split(',')[1], { base64: true });
+      });
+      const content = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(content);
+      const a = document.createElement('a');
+      a.href = url; 
+      a.download = `poster-sequence-${Date.now()}.zip`; 
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setToastMessage("Sequence exported!");
+    } catch (err) {
+      setToastMessage("Failed to generate ZIP.");
+    }
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleFullscreen = () => {
+    const elem = document.getElementById('poster-canvas');
+    if (!elem) return;
+    if (!document.fullscreenElement) elem.requestFullscreen().catch(() => setToastMessage("Fullscreen blocked."));
+    else document.exitFullscreen();
+  };
+
+  const handleExportPNG = async () => {
+    setIsExportMenuOpen(false);
+    if (!window.html2canvas) {
+      setToastMessage("Export libraries still loading. Please try again in a few seconds.");
+      setTimeout(() => setToastMessage(null), 3500);
+      return;
+    }
+    try {
+      setToastMessage("Rendering High-Res PNG...");
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      const canvas = await window.html2canvas(document.getElementById('poster-canvas'), { 
+        scale: 3, 
+        backgroundColor: canvasColor, 
+        useCORS: true, 
+        logging: false 
+      });
+      
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `poster-export-${Date.now()}.png`; 
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setToastMessage("Export complete!");
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (err) { 
+      setToastMessage("Failed to export PNG. Custom fonts may occasionally block local exports."); 
+      setTimeout(() => setToastMessage(null), 4000); 
+    }
+  };
+
+  const handleExportPDF = async () => {
+    setIsExportMenuOpen(false);
+    if (!window.html2canvas || !window.jspdf) {
+      setToastMessage("Export libraries still loading. Please try again in a few seconds.");
+      setTimeout(() => setToastMessage(null), 3500);
+      return;
+    }
+    try {
+      setToastMessage("Generating Crisp PDF...");
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      const canvas = await window.html2canvas(document.getElementById('poster-canvas'), { 
+        scale: 3, 
+        backgroundColor: canvasColor, 
+        useCORS: true, 
+        logging: false 
+      });
+      
+      const pdf = new window.jspdf.jsPDF({ orientation: canvas.width > canvas.height ? 'landscape' : 'portrait', unit: 'px', format: [canvas.width, canvas.height] });
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height);
+      pdf.save(`poster-export-${Date.now()}.pdf`);
+      
+      setToastMessage("PDF Export complete!");
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (err) { 
+      setToastMessage("Failed to export PDF."); 
+      setTimeout(() => setToastMessage(null), 3000); 
+    }
+  };
+
+  const handleLoadTicket = () => {
+    setText(`OUT OF ORDER\nWASH DRY DANCE\nTHE SPIN CYCLE NEVER STOPS\nAGITATE THE SYSTEM\nDETERGENT AND DISCO\nRINSE AWAY YOUR SINS\nBY DAY WE LAUNDER\nBY NIGHT WE RAVE\nNO QUARTERS REQUIRED\nRINSE REPEAT REBEL`);
+  };
+
+  const handleFontUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const fontUrl = URL.createObjectURL(file);
+      const fontName = `CustomFont_${Date.now()}`;
+      const newFont = new FontFace(fontName, `url(${fontUrl})`);
+      
+      newFont.load().then((loadedFont) => {
+        document.fonts.add(loadedFont);
+        setCustomFont(fontName);
+      }).catch(err => {
+        console.error("Font loading failed:", err);
+        setToastMessage("Failed to load custom font.");
+        setTimeout(() => setToastMessage(null), 3000);
+      });
+    }
+  };
+
+  const getCanvasStyle = () => {
+    if (canvasRatio === '16/9' && (appMode === 'chaos' || appMode === 'test')) {
+      return { backgroundColor: canvasColor, aspectRatio: canvasRatio, width: '100%', maxHeight: '85vh' };
+    }
+    return { backgroundColor: canvasColor, aspectRatio: canvasRatio, height: '85vh', maxWidth: '100%' };
+  };
+
+  // ==========================================
+  // 7. RENDER
+  // ==========================================
+  return (
+    <div className="flex h-screen w-full bg-stone-100 overflow-hidden font-sans text-stone-900 transition-colors duration-500">
+      
+      {/* Sidebar Controls */}
+      <div className="w-[340px] bg-stone-100 border-r border-stone-200 flex flex-col z-10 shadow-sm shrink-0">
+        
+        {/* Sticky Header */}
+        <div className="p-5 bg-white border-b border-stone-200 flex-shrink-0 z-20">
+          <h1 className="text-xl font-medium flex items-center gap-2 tracking-tight mb-4 text-stone-800">
+            <Type size={20} className="text-stone-400" /> Poster Studio
+          </h1>
+          {/* Mode Switcher */}
+          <div className="flex p-1 bg-stone-100 rounded-lg border border-stone-200/60 overflow-hidden">
+            <button 
+              onClick={() => setAppMode('chaos')}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${appMode === 'chaos' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-400 hover:text-stone-600'}`}
+            >
+              <Wand2 size={12} /> Chaos
+            </button>
+            <button 
+              onClick={() => setAppMode('test')}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${appMode === 'test' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-400 hover:text-stone-600'}`}
+            >
+              <RefreshCw size={12} /> Test
+            </button>
+            <button 
+              onClick={() => setAppMode('grid')}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all ${appMode === 'grid' ? 'bg-white shadow-sm text-stone-900' : 'text-stone-400 hover:text-stone-600'}`}
+            >
+              <LayoutGrid size={12} /> Grid
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Content Area */}
+        <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5 bg-stone-50/50">
+          
+          {/* --- Mode-Specific Input Cards --- */}
+          {(appMode === 'chaos' || appMode === 'test') ? (
+            <SettingCard title="Source Content" icon={FileText}>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] text-stone-500 font-medium">TEXT LINES</span>
+                <button 
+                  onClick={handleLoadTicket} 
+                  className="text-[10px] flex items-center gap-1 text-stone-500 hover:text-stone-900 transition-colors font-medium bg-stone-100 border border-stone-200 px-2 py-1 rounded"
+                >
+                  <Sparkles size={10} /> Load Preset
+                </button>
+              </div>
+              <textarea
+                className="w-full p-3 bg-stone-50 border border-stone-200 rounded-lg h-24 text-sm focus:border-stone-900 outline-none text-stone-900 resize-none transition-all"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </SettingCard>
+          ) : (
+            <SettingCard title="Ticket Structure" icon={LayoutGrid}>
+              <p className="text-xs text-stone-500 mb-3 leading-relaxed">
+                Grid mode enforces specific word lengths across columns to maintain perfect alignment.
+              </p>
+              <div>
+                <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Ticket Rows</span><span>{gridRows}</span></div>
+                <input type="range" min="4" max="24" value={gridRows} onChange={(e) => setGridRows(parseInt(e.target.value))} className="w-full accent-stone-900" />
+              </div>
+              <div>
+                <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Long Word Columns</span><span>{longWordCount}</span></div>
+                <input type="range" min="1" max="5" value={longWordCount} onChange={(e) => setLongWordCount(parseInt(e.target.value))} className="w-full accent-stone-900" />
+              </div>
+            </SettingCard>
+          )}
+
+          {/* --- Shared Settings Cards --- */}
+          <SettingCard title="Canvas Settings" icon={Crop}>
+             <div className="mb-1">
+               <label className="text-[10px] text-stone-500 font-medium block mb-1">CANVAS RATIO</label>
+               <select 
+                value={canvasRatio}
+                onChange={(e) => setCanvasRatio(e.target.value)}
+                className="w-full p-2 bg-stone-50 border border-stone-200 rounded text-xs font-medium outline-none focus:border-stone-900 text-stone-700"
+              >
+                <option value="2/3">Default Poster (24" x 36")</option>
+                <option value="3/4">Art Print (18" x 24")</option>
+                {(appMode === 'chaos' || appMode === 'test') && <option value="16/9">Landscape HD (1920 x 1080)</option>}
+                <option value="9/16">Portrait HD (1080 x 1920)</option>
+              </select>
+             </div>
+          </SettingCard>
+
+          <SettingCard title="Typography" icon={Type}>
+            <button 
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full flex items-center justify-center gap-2 bg-stone-900 hover:bg-stone-800 text-white p-2.5 rounded-lg text-xs font-medium transition-colors"
+            >
+              <Upload size={14} /> {customFont ? "Change Font" : "Upload Custom Font"}
+            </button>
+            <input type="file" ref={fileInputRef} className="hidden" accept=".ttf,.otf,.woff,.woff2" onChange={handleFontUpload} />
+            
+            <div className="mt-3">
+              <label className="text-[10px] text-stone-500 font-medium block mb-1">TEXT CASE</label>
+              <select 
+                value={textCase}
+                onChange={(e) => setTextCase(e.target.value)}
+                className="w-full p-1.5 bg-stone-50 border border-stone-200 rounded text-xs outline-none focus:border-stone-900 cursor-pointer text-stone-700 font-medium"
+              >
+                <option value="uppercase">Uppercase</option>
+                <option value="lowercase">Lowercase</option>
+                <option value="sentence">Sentence Case</option>
+                <option value="original">Original</option>
+              </select>
+            </div>
+
+            <div className="pt-2 border-t border-stone-100">
+              <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium">
+                <span>Size {appMode === 'grid' && "(Max 24)"}</span><span>{fontSize}px</span>
+              </div>
+              <input type="range" min="10" max={appMode === 'grid' ? 24 : 150} value={fontSize} onChange={(e) => setFontSize(parseInt(e.target.value))} className="w-full accent-stone-900" />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Tracking</span><span>{letterSpacing}px</span></div>
+              <input type="range" min="-5" max="40" value={letterSpacing} onChange={(e) => setLetterSpacing(parseInt(e.target.value))} className="w-full accent-stone-900" />
+            </div>
+            {(appMode === 'chaos' || appMode === 'test') && (
+              <div>
+                <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Line Height</span><span>{lineHeight}px</span></div>
+                <input type="range" min="0" max="200" value={lineHeight} onChange={(e) => setLineHeight(parseInt(e.target.value))} className="w-full accent-stone-900" />
+              </div>
+            )}
+          </SettingCard>
+
+          <SettingCard title="Box Style" icon={Square}>
+            <div className="flex items-center justify-between">
+              <label htmlFor="transparentBoxes" className="text-[10px] text-stone-500 font-medium cursor-pointer select-none">TRANSPARENT BACKGROUND</label>
+              <input type="checkbox" id="transparentBoxes" checked={transparentBoxes} onChange={(e) => setTransparentBoxes(e.target.checked)} className="w-4 h-4 accent-stone-900 cursor-pointer rounded" />
+            </div>
+            <div className="pt-2 border-t border-stone-100">
+              <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium">
+                <span>Padding {appMode === 'grid' && "(Max 6)"}</span><span>{padding}px</span>
+              </div>
+              <input type="range" min="0" max={appMode === 'grid' ? 6 : 100} value={padding} onChange={(e) => setPadding(parseInt(e.target.value))} className="w-full accent-stone-900" />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Stroke Weight</span><span>{strokeWeight}px</span></div>
+              <input type="range" min="0" max="20" value={strokeWeight} onChange={(e) => setStrokeWeight(parseInt(e.target.value))} className="w-full accent-stone-900" />
+            </div>
+            {(appMode === 'chaos' || appMode === 'test') && (
+              <>
+                <div>
+                  <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Roundness</span><span>{borderRadius}px</span></div>
+                  <input type="range" min="0" max="200" value={borderRadius} onChange={(e) => setBorderRadius(parseInt(e.target.value))} className="w-full accent-stone-900" />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Stroke Blur</span><span>{strokeBlur}px</span></div>
+                  <input type="range" min="0" max="30" value={strokeBlur} onChange={(e) => setStrokeBlur(parseInt(e.target.value))} className="w-full accent-stone-900" />
+                </div>
+              </>
+            )}
+          </SettingCard>
+
+          <SettingCard title={appMode === 'test' ? "Drum Physics" : "Spatial Chaos"} icon={Maximize}>
+            <div>
+              <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>{appMode === 'test' ? 'Drum Radius' : 'Scatter Radius'}</span></div>
+              <input type="range" min="0" max="500" value={randomIntensity} onChange={(e) => setRandomIntensity(parseInt(e.target.value))} className="w-full accent-stone-900" />
+            </div>
+            <div>
+              <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>{appMode === 'test' ? 'Tumble Chaos' : 'Rotation Chaos'}</span></div>
+              <input type="range" min="0" max="180" value={rotationIntensity} onChange={(e) => setRotationIntensity(parseInt(e.target.value))} className="w-full accent-stone-900" />
+            </div>
+            {appMode === 'test' && (
+              <>
+                <div>
+                  <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Agitation / Spin Speed</span><span>{agitationLevel}%</span></div>
+                  <input type="range" min="0" max="100" value={agitationLevel} onChange={(e) => setAgitationLevel(parseInt(e.target.value))} className="w-full accent-stone-900" />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Simulation Speed</span><span>{testSpeed}%</span></div>
+                  <input type="range" min="10" max="100" value={testSpeed} onChange={(e) => setTestSpeed(parseInt(e.target.value))} className="w-full accent-stone-900" />
+                </div>
+              </>
+            )}
+          </SettingCard>
+
+          {(appMode === 'chaos' || appMode === 'test') && (
+            <SettingCard title="Motion Sweep" icon={Copy}>
+              <div className="flex items-center justify-between">
+                <label htmlFor="showEcho" className="text-[10px] text-stone-500 font-medium cursor-pointer select-none">ENABLE SWEEP EFFECT</label>
+                <input type="checkbox" id="showEcho" checked={showEcho} onChange={(e) => setShowEcho(e.target.checked)} className="w-4 h-4 accent-stone-900 cursor-pointer rounded" />
+              </div>
+              {showEcho && (
+                <div className="space-y-4 pt-3 border-t border-stone-100 mt-2">
+                  <div>
+                    <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Sweep Length</span><span>{Math.round(trailLength * 100)}%</span></div>
+                    <input type="range" min="0.1" max="2.5" step="0.05" value={trailLength} onChange={(e) => setTrailLength(parseFloat(e.target.value))} className="w-full accent-stone-900 cursor-pointer" />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10px] text-stone-500 mb-1 font-medium"><span>Sweep Glow Size</span><span>{sweepGlow}px</span></div>
+                    <input type="range" min="0" max="100" step="1" value={sweepGlow} onChange={(e) => setSweepGlow(parseInt(e.target.value))} className="w-full accent-stone-900 cursor-pointer" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex items-center justify-between p-2 bg-stone-50 rounded border border-stone-200">
+                      <span className="text-[10px] font-medium text-stone-500 uppercase">Body</span>
+                      <input type="color" value={sweepColor} onChange={(e) => setSweepColor(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+                    </div>
+                    <div className="flex items-center justify-between p-2 bg-stone-50 rounded border border-stone-200">
+                      <span className="text-[10px] font-medium text-stone-500 uppercase">Glow</span>
+                      <input type="color" value={sweepGlowColor} onChange={(e) => setSweepGlowColor(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </SettingCard>
+          )}
+
+          <SettingCard title="Palette & Compositing" icon={Palette}>
+            <div className="mb-3">
+              <label className="text-[10px] text-stone-500 font-medium block mb-1">BLEND MODE</label>
+              <select 
+                value={blendMode}
+                onChange={(e) => setBlendMode(e.target.value)}
+                className="w-full p-1.5 bg-stone-50 border border-stone-200 rounded text-xs outline-none focus:border-stone-900 capitalize text-stone-700 font-medium"
+              >
+                {blendModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+              </select>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-stone-100">
+              <div className="flex items-center justify-between p-2 bg-stone-50 rounded border border-stone-200">
+                <span className="text-[10px] font-medium text-stone-500 uppercase">Canvas</span>
+                <input type="color" value={canvasColor} onChange={(e) => setCanvasColor(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              </div>
+              <div className="flex items-center justify-between p-2 bg-stone-50 rounded border border-stone-200">
+                <span className="text-[10px] font-medium text-stone-500 uppercase">Text</span>
+                <input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              </div>
+              <div className="flex items-center justify-between p-2 bg-stone-50 rounded border border-stone-200">
+                <span className="text-[10px] font-medium text-stone-500 uppercase">Box Stroke</span>
+                <input type="color" value={strokeColor} onChange={(e) => setStrokeColor(e.target.value)} className="w-6 h-6 rounded cursor-pointer border-none bg-transparent" />
+              </div>
+            </div>
+            
+            <div className="pt-3 border-t border-stone-100">
+              <div className="flex items-center justify-between mb-2">
+                 <span className="text-[10px] text-stone-500 font-medium">BOX FILL COLORS</span>
+                 <button onClick={() => setBoxColors([...boxColors, '#cccccc'])} className="p-1 bg-stone-100 border border-stone-200 hover:bg-stone-200 rounded transition-colors text-stone-600">
+                   <Plus size={12} />
+                 </button>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {boxColors.map((color, idx) => (
+                  <div key={idx} className="relative group">
+                    <input 
+                      type="color" 
+                      value={color} 
+                      onChange={(e) => {
+                        const newColors = [...boxColors];
+                        newColors[idx] = e.target.value;
+                        setBoxColors(newColors);
+                      }} 
+                      className="w-full h-8 rounded border border-stone-200 cursor-pointer overflow-hidden" 
+                    />
+                    {boxColors.length > 1 && (
+                      <button 
+                        onClick={() => setBoxColors(boxColors.filter((_, i) => i !== idx))}
+                        className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity p-0.5 shadow-sm"
+                      >
+                        <Trash2 size={8} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </SettingCard>
+
+        </div>
+
+        {/* Sticky Action Footer */}
+        <div className="p-5 bg-white border-t border-stone-200 flex-shrink-0 flex flex-col gap-3 z-20">
+          <button 
+            onClick={handleRandomize}
+            className="w-full flex items-center justify-center gap-2 bg-stone-900 hover:bg-stone-800 text-white font-medium py-3.5 rounded-xl transition-all shadow-md active:scale-[0.98]"
+          >
+            <Shuffle size={18} /> {appMode === 'grid' ? "Generate Variations" : "Randomize Layout"}
+          </button>
+          
+          <div className="flex items-center gap-2 w-full">
+            <button 
+              onClick={() => setIsAutoGenerating(!isAutoGenerating)}
+              className={`flex-1 flex items-center justify-center gap-2 font-medium py-2.5 rounded-xl transition-all text-sm shadow-sm active:scale-[0.98] border ${
+                isAutoGenerating ? 'bg-stone-900 text-white border-stone-900' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              {isAutoGenerating ? <Pause size={14} className="fill-current" /> : <Play size={14} className="fill-current" />}
+              {isAutoGenerating ? "Stop Auto" : "Auto-Gen"}
+            </button>
+            
+            {appMode === 'grid' && (
+              <button 
+                onClick={handleResetGrid}
+                className="flex-1 flex items-center justify-center gap-2 bg-stone-100 border border-stone-200 hover:bg-stone-200 text-stone-600 font-medium py-2.5 rounded-xl transition-all text-sm active:scale-[0.98]"
+              >
+                <LayoutGrid size={14} /> Reset Grid
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Preview Area */}
+      <div className="flex-1 p-12 flex items-center justify-center relative overflow-hidden bg-stone-200">
+        
+        {/* Decorative Grid Workspace Background - Inline Safe Version */}
+        <div className="absolute inset-0 opacity-20 pointer-events-none mix-blend-multiply" style={{ backgroundImage: 'radial-gradient(#444 1px, transparent 1px)', backgroundSize: '24px 24px' }} />
+
+        {toastMessage && (
+          <div className="absolute top-8 left-1/2 -translate-x-1/2 bg-stone-900 text-white px-6 py-3 rounded-full text-sm font-medium shadow-2xl z-50 animate-in fade-in slide-in-from-top-4 text-center min-w-[250px]">
+            {toastMessage}
+          </div>
+        )}
+
+        {/* Poster Canvas container */}
+        <div 
+          id="poster-canvas"
+          className="relative shadow-2xl overflow-hidden transition-all duration-700 ease-in-out flex items-center justify-center shrink-0 border border-stone-300 z-10"
+          style={getCanvasStyle()}
+        >
+          {(appMode === 'chaos' || appMode === 'test') ? (
+            // --- CHAOS & TEST RENDERER ---
+            <div 
+              className="absolute inset-0 flex flex-col justify-center items-center p-12 overflow-hidden pointer-events-none"
+              style={{ gap: `${lineHeight}px` }}
+            >
+              {layoutLines.map((line) => (
+                <div key={line.id} className="flex flex-wrap justify-center w-full">
+                  {line.words.length === 0 ? (
+                    <div style={{ height: `${fontSize}px` }} />
+                  ) : (
+                    line.words.map((word, wordIdx) => (
+                      <div
+                        key={word.id}
+                        className="inline-flex relative" // FIXED: changed to inline-flex to fix html2canvas boundaries
+                        style={{
+                          margin: `${fontSize * 0.1}px`,
+                          transform: `translate(${word.offsetX}px, ${word.offsetY}px) rotate(${word.rotate}deg)`,
+                          mixBlendMode: blendMode,
+                          zIndex: 10,
+                          transition: baseTransition 
+                        }}
+                      >
+                        {/* Sweep Effect */}
+                        {showEcho && Array.from({ length: 18 }).map((_, idx) => {
+                          const factor = (idx + 1) / 19;
+                          return (
+                            <div
+                              key={`${word.id}-trail-${idx}`}
+                              className="absolute inset-0 pointer-events-none flex items-center justify-center" // FIXED: centered flex child
+                              style={{
+                                transform: `translate(${-word.offsetX * trailLength * factor}px, ${-word.offsetY * trailLength * factor}px) rotate(${-word.rotate * trailLength * factor}deg) scale(${1 - factor * 0.05})`,
+                                opacity: (1 - factor) * 0.3,
+                                filter: `blur(${factor * (4 + trailLength * 2)}px)`,
+                                zIndex: -1,
+                                transition: `${baseTransition}, opacity ${animDuration}, filter ${animDuration}`
+                              }}
+                            >
+                              <div style={{ // FIXED: changed span to div with flex
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  boxSizing: 'border-box',
+                                  padding: `${padding}px ${padding * 2.5}px`,
+                                  backgroundColor: sweepColor,
+                                  boxShadow: sweepGlow > 0 ? `0 0 ${sweepGlow}px ${sweepGlow * 0.5}px ${sweepGlowColor}, inset 0 0 ${sweepGlow}px ${sweepGlowColor}` : 'none',
+                                  color: 'transparent',
+                                  fontSize: `${fontSize}px`,
+                                  letterSpacing: `${letterSpacing}px`,
+                                  borderRadius: `${borderRadius}px`,
+                                  fontFamily: customFont ? `"${customFont}", sans-serif` : 'inherit',
+                                  fontWeight: 'normal', lineHeight: 1, whiteSpace: 'nowrap', width: '100%', height: '100%'
+                                }}
+                              >
+                                {formatText(word.text, wordIdx)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {/* Primary Box */}
+                        <div style={{ // FIXED: changed span to div with flex
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: strokeBlur > 0 ? `${padding + strokeWeight}px ${padding * 2.5 + strokeWeight}px` : `${padding}px ${padding * 2.5}px`,
+                            backgroundColor: transparentBoxes ? 'transparent' : word.color,
+                            border: strokeBlur > 0 ? 'none' : `${strokeWeight}px solid ${strokeColor}`,
+                            boxShadow: strokeBlur > 0 ? `0 0 ${strokeBlur}px ${strokeWeight}px ${strokeColor}, inset 0 0 ${strokeBlur}px ${strokeWeight}px ${strokeColor}` : 'none',
+                            boxSizing: 'border-box', color: textColor, fontSize: `${fontSize}px`, letterSpacing: `${letterSpacing}px`,
+                            borderRadius: `${borderRadius}px`, fontFamily: customFont ? `"${customFont}", sans-serif` : 'inherit',
+                            fontWeight: 'normal', lineHeight: 1, whiteSpace: 'nowrap',
+                            position: 'relative', zIndex: 2, 
+                            transition: `padding 0.8s ease-out, border-radius 0.8s ease-out, font-size 0.8s ease-out, background-color 0.8s ease-out`
+                          }}
+                        >
+                          {formatText(word.text, wordIdx)}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            // --- GRID RENDERER ---
+            <div 
+              className="absolute inset-0 flex justify-center items-center p-12 overflow-hidden pointer-events-none"
+              style={{ mixBlendMode: blendMode }}
+            >
+              <div 
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${3 + longWordCount}, auto)`,
+                  backgroundColor: 'transparent'
+                }}
+              >
+                {gridData.flatMap((row, rIdx) => 
+                  row.map((cell, wIdx) => {
+                    const colorIndex = (rIdx * 7 + wIdx * 3) % boxColors.length;
+                    
+                    return (
+                      <div
+                        key={`${rIdx}-${wIdx}`}
+                        style={{
+                          padding: `${padding}px ${padding * 2.5}px`,
+                          backgroundColor: transparentBoxes ? 'transparent' : boxColors[colorIndex],
+                          border: `${strokeWeight}px solid ${strokeColor}`,
+                          marginLeft: wIdx > 0 ? `-${strokeWeight}px` : '0',
+                          marginTop: rIdx > 0 ? `-${strokeWeight}px` : '0',
+                          color: textColor,
+                          fontSize: `${fontSize}px`,
+                          letterSpacing: `${letterSpacing}px`,
+                          fontFamily: customFont ? `"${customFont}", sans-serif` : 'inherit',
+                          fontWeight: 'normal',
+                          lineHeight: 1,
+                          whiteSpace: 'nowrap',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          boxSizing: 'border-box',
+                          transform: `translate(${cell.offsetX}px, ${cell.offsetY}px) rotate(${cell.rotate}deg)`,
+                          transition: `${baseTransition}, background-color 0.8s ease-out`,
+                          zIndex: (cell.offsetX !== 0 || cell.offsetY !== 0) ? 10 : 1,
+                          position: 'relative'
+                        }}
+                      >
+                        {formatText(cell.text, wIdx)}
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Floating Actions */}
+        <div className="absolute bottom-8 right-8 flex gap-4 z-50">
+          <button 
+            onClick={isRecording ? stopRecordingSequence : startRecordingSequence}
+            className={`p-4 rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all border flex items-center justify-center ${
+              isRecording ? 'bg-red-500 text-white border-red-600 animate-pulse' : 'bg-white text-stone-700 border-stone-200'
+            }`}
+            title={isRecording ? "Stop Sequence Recording & Zip" : "Record Interactive PNG Sequence (.zip)"}
+          >
+            {isRecording ? <Square size={20} className="fill-current" /> : <Video size={20} />}
+          </button>
+          
+          <button 
+            onClick={handleFullscreen}
+            className="p-4 bg-white text-stone-700 rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all border border-stone-200 flex items-center justify-center"
+            title="Fullscreen Canvas"
+          >
+            <Maximize2 size={20} />
+          </button>
+          
+          <div className="relative">
+            {isExportMenuOpen && (
+              <div className="absolute bottom-full right-0 mb-4 bg-white rounded-xl shadow-xl border border-stone-200 overflow-hidden flex flex-col w-48 origin-bottom-right animate-in fade-in zoom-in-95 duration-200">
+                <button 
+                  onClick={handleExportPNG} 
+                  className="px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 text-left border-b border-stone-100 flex items-center gap-3 transition-colors"
+                >
+                  <Camera size={16} className="text-stone-400" /> Download as PNG
+                </button>
+                <button 
+                  onClick={handleExportPDF} 
+                  className="px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 text-left flex items-center gap-3 transition-colors"
+                >
+                  <Download size={16} className="text-stone-400" /> Download Print PDF
+                </button>
+              </div>
+            )}
+            <button 
+              onClick={() => setIsExportMenuOpen(!isExportMenuOpen)}
+              className="p-4 bg-stone-900 text-white rounded-full shadow-lg hover:shadow-xl hover:scale-105 hover:bg-stone-800 transition-all border border-stone-800 flex items-center justify-center"
+              title="Export Options"
+            >
+              <Download size={20} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default App;
